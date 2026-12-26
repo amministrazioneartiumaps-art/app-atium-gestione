@@ -332,6 +332,7 @@ tbody td{padding:10px 14px;vertical-align:middle}
       <button class="btn-icon" onclick="ricarica()" title="Ricarica dati"><i class="ti ti-refresh"></i></button>
       <div id="sync-status" style="font-size:12px;color:#888">—</div>
       <button class="btn-icon" onclick="apriImpostazioni()" title="Impostazioni"><i class="ti ti-settings"></i></button>
+      <button class="btn-icon" onclick="opEsci()" title="Esci"><i class="ti ti-logout"></i></button>
     </div>
   </div>
 
@@ -2089,7 +2090,7 @@ tbody td{padding:10px 14px;vertical-align:middle}
       <div class="field">
         <label>PIN di accesso</label>
         <div style="display:flex;gap:8px">
-          <input id="acc-pin-input" placeholder="Es. 1234" maxlength="8"
+          <input id="acc-pin-input" placeholder="6 cifre" maxlength="8"
             style="flex:1;font-family:monospace;font-size:20px;letter-spacing:6px;text-align:center;padding:10px">
           <button class="btn-secondary" onclick="accGeneraPin()" style="white-space:nowrap;padding:8px 16px">
             <i class="ti ti-refresh"></i> Genera
@@ -2391,6 +2392,57 @@ tbody td{padding:10px 14px;vertical-align:middle}
 // ── CONFIG SUPABASE ─────────────────────────────────────────────
 const SB_URL  = 'https://wjkxrmojrshrgjgzeibn.supabase.co';
 const SB_KEY  = 'sb_publishable_QtzLVjE66bK_A5FH-4NVHg_NFnE9ukW';
+// ── ACCESSO OPERATORI ───────────────────────────────────────────
+// Email e password del patronato (Supabase Auth). Finché non si entra, ogni
+// richiesta all'archivio resta in attesa; poi parte con l'identità dell'operatore.
+var opSess = null, opEntrato, opPronto = new Promise(function(r){ opEntrato = r; });
+function opToken(){ return opSess ? opSess.access_token : ''; }
+(function(){
+  var K = 'caf_operatore', vero = window.fetch.bind(window), rinnovo = null;
+  function salva(s){ opSess = s; try { s ? localStorage.setItem(K, JSON.stringify(s)) : localStorage.removeItem(K); } catch(e){} }
+  async function chiedi(tipo, corpo){
+    var r = await vero(SB_URL + '/auth/v1/token?grant_type=' + tipo, { method:'POST', headers:{ apikey:SB_KEY, 'Content-Type':'application/json' }, body:JSON.stringify(corpo) });
+    if (!r.ok) { var e = new Error('accesso'); e.stato = r.status; throw e; }
+    var s = await r.json(); s.fine = Date.now() + s.expires_in * 1000; return s;
+  }
+  async function fresco(){
+    if (!opSess || opSess.fine - Date.now() > 120000) return;
+    rinnovo = rinnovo || chiedi('refresh_token', { refresh_token: opSess.refresh_token }).then(salva).finally(function(){ rinnovo = null; });
+    try { await rinnovo; } catch(e) { if (e.stato >= 400 && e.stato < 500) { salva(null); location.reload(); } throw e; }
+  }
+  window.fetch = async function(u, o){
+    if (typeof u !== 'string' || u.indexOf(SB_URL + '/') !== 0) return vero(u, o);
+    await opPronto; await fresco();
+    o = Object.assign({}, o); o.headers = Object.assign({}, o.headers, { Authorization: 'Bearer ' + opToken() });
+    return vero(u, o);
+  };
+  async function abilitato(){
+    var r = await vero(SB_URL + '/rest/v1/rpc/sono_operatore_caf', { method:'POST', headers:{ apikey:SB_KEY, Authorization:'Bearer ' + opToken(), 'Content-Type':'application/json' }, body:'{}' });
+    if (!r.ok) throw new Error('rete'); return (await r.json()) === true;
+  }
+  window.opEsci = function(){ salva(null); location.reload(); };
+  window.accessoOperatore = async function(avvia){
+    var via = function(){ document.getElementById('op-accesso')?.remove(); opEntrato(); avvia(); };
+    try { salva(JSON.parse(localStorage.getItem(K) || 'null')); } catch(e){}
+    if (opSess) { try { await fresco(); if (await abilitato()) return via(); salva(null); } catch(e){} }
+    var d = document.createElement('div'); d.id = 'op-accesso';
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#1B3A6B;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';
+    d.innerHTML = '<form style="background:#fff;color:#1F2937;border-radius:16px;padding:28px;width:100%;max-width:360px;box-sizing:border-box"><h1 style="font-size:20px;margin:0 0 4px">CAF Patronato Centro Servizi</h1><p style="margin:0 0 20px;font-size:14px;color:#6B7280">Accesso riservato agli operatori</p>'
+      + '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:14px">Email<input id="op-mail" type="email" autocomplete="username" required style="display:block;width:100%;box-sizing:border-box;height:46px;margin-top:6px;padding:0 12px;border:1px solid #9CA3AF;border-radius:10px;font-size:16px;background:#fff;color:#1F2937"></label>'
+      + '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:14px">Password<input id="op-pass" type="password" autocomplete="current-password" required style="display:block;width:100%;box-sizing:border-box;height:46px;margin-top:6px;padding:0 12px;border:1px solid #9CA3AF;border-radius:10px;font-size:16px;background:#fff;color:#1F2937"></label>'
+      + '<p id="op-err" role="alert" style="color:#B91C1C;font-size:14px;margin:0 0 12px;min-height:20px"></p><button style="width:100%;height:48px;border:0;border-radius:10px;background:#1B3A6B;color:#fff;font-size:16px;font-weight:700;cursor:pointer">Entra</button></form>';
+    document.body.appendChild(d);
+    d.querySelector('form').onsubmit = async function(ev){
+      ev.preventDefault(); var b = d.querySelector('button'), er = d.querySelector('#op-err'); b.disabled = true; er.textContent = '';
+      try {
+        salva(await chiedi('password', { email: d.querySelector('#op-mail').value.trim(), password: d.querySelector('#op-pass').value }));
+        if (await abilitato()) return via();
+        salva(null); er.textContent = 'Questo utente non è abilitato.';
+      } catch(e) { salva(null); er.textContent = e.stato === 400 ? 'Email o password non corretti.' : e.stato === 429 ? 'Troppi tentativi. Riprova tra qualche minuto.' : 'Connessione non riuscita. Riprova.'; }
+      b.disabled = false;
+    };
+  };
+})();
 // ── CLOUDFLARE R2 (tramite Supabase Edge Function) ───────────────
 // Incolla questo blocco subito dopo la riga: const SB_KEY = '...'
 // ─────────────────────────────────────────────────────────────────
@@ -2414,7 +2466,7 @@ async function r2Upload(file, path, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', R2_FUNCTION_URL);
-    xhr.setRequestHeader('Authorization', 'Bearer ' + SB_KEY);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + opToken());
 
     if (onProgress) {
       xhr.upload.onprogress = (e) => {
@@ -2853,7 +2905,7 @@ async function salvaCliente() {
       if (idx >= 0) APP.clienti[idx] = res[0] || { ...APP.clienti[idx], ...body };
       toast('Cliente aggiornato', 'success');
     } else {
-      const res = await sbPost('clienti', { ...body, pin: '1234', attivo: true });
+      const res = await sbPost('clienti', { ...body, pin: nuovoPin(), attivo: true });
       APP.clienti.push(res[0]);
       APP.clienti.sort((a,b) => (a.cognome||'').localeCompare(b.cognome||''));
       toast('Cliente creato', 'success');
@@ -7610,8 +7662,13 @@ function accApriModal(clienteId) {
   document.getElementById('modal-accessi').classList.add('open');
 }
 
+// Sei cifre casuali: il vecchio 1234 non è più accettato dall'app
+function nuovoPin() {
+  return String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
+}
+
 function accGeneraPin() {
-  const pin = Math.floor(1000 + Math.random() * 9000).toString();
+  const pin = nuovoPin();
   document.getElementById('acc-pin-input').value = pin;
 }
 
@@ -8058,7 +8115,7 @@ function planAvviaRealtime() {
       ['appuntamenti','prenotazioni'].forEach(t => {
         ws.send(JSON.stringify({
           topic: `realtime:public:${t}`, event: 'phx_join',
-          payload: { config: { broadcast: { self: false }, presence: { key: '' }, postgres_changes: [{ event: '*', schema: 'public', table: t }] } },
+          payload: { access_token: opToken(), config: { broadcast: { self: false }, presence: { key: '' }, postgres_changes: [{ event: '*', schema: 'public', table: t }] } },
           ref: t
         }));
       });
@@ -8577,5 +8634,5 @@ async function rlElimina(praticaId, clienteId) {
 }
 
 // ── AVVIO ────────────────────────────────────────────────────────
-caricaTutto();
+accessoOperatore(caricaTutto);
 </script>
