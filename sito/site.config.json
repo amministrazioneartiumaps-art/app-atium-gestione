@@ -1,0 +1,22 @@
+{
+  "dominio": "centroservizicafpatronato.it",
+  "nome": "Centro Servizi CAF Patronato",
+  "sigla": "CSCP",
+  "slogan": "Fisco, pensioni e pratiche sociali: ci pensiamo noi.",
+  "descrizione": "CAF e Patronato: modello 730, ISEE, IMU, NASpI, pensioni, invalidità e tutte le pratiche per famiglie, lavoratori e pensionati.",
+  "colori": { "primario": "#0f5a6e", "scuro": "#0a2f3c", "accento": "#e8a33d", "sfondo": "#f6f1e8" },
+  "contatti": {
+    "telefono": "+39 000 000 0000",
+    "whatsapp": "390000000000",
+    "email": "info@centroservizicafpatronato.it",
+    "indirizzo": "Via Esempio 1, 00000 Città (XX)",
+    "orari": "Lun–Ven 9:00–13:00 / 15:00–18:30 · Sab su appuntamento"
+  },
+  "sedePrincipale": true,
+  "collaboraConNoi": {
+    "email": "collabora@centroservizicafpatronato.it",
+    "testo": "Hai già un ufficio, un'attività o una rete di clienti? Diventa nostro collaboratore: ti forniamo formazione, assistenza sulle pratiche e un sito web come questo, già pronto con il tuo nome e i tuoi contatti."
+  },
+  "enti": "Servizi svolti in convenzione con CAF e Patronato nazionali. Inserire qui denominazione e riferimenti degli enti convenzionati.",
+  "partitaIva": "P.IVA 00000000000"
+}
